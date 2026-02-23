@@ -1,0 +1,42 @@
+---
+# labeler.yml for gh-labeler repo
+# Labels applied to PRs based on changed files and/or branch name (regex)
+
+# Labels from branch name only (regex patterns)
+bug:
+  - branch: ['^fix/.*', '^bugfix/.*', '.*fix$']
+feature:
+  - branch: ['^feat/.*', '^feature/.*']
+doc:
+  - branch: ['^doc/.*', '^docs/.*']
+chore:
+  - branch: ['^chore/.*']
+
+# Labels from file patterns
+documentation:
+  - '*.md'
+  - 'docs/**/*'
+
+python:
+  - 'src/**/*.py'
+  - 'examples/**/*.py'
+
+tests:
+  - 'tests/**/*'
+
+ci:
+  - '.github/**/*'
+  - 'action.yml'
+
+dependencies:
+  - 'requirements.txt'
+  - 'requirements-dev.txt'
+  - 'setup.py'
+  - 'pyproject.toml'
+
+config:
+  - 'labeler.yml'
+  - '.editorconfig'
+  - '.flake8'
+  - '.gitignore'
+  - '.pre-commit-config.yaml'
