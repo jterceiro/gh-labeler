@@ -9,6 +9,7 @@ import pytest
 from gh_labeler.cli import (
     get_github_token,
     labels_from_branch_patterns,
+    labels_from_content_patterns,
     run_labeler,
     run_suggest,
     validate_repo_format,
@@ -77,6 +78,44 @@ class TestLabelsFromBranchPatterns:
         assert labels_from_branch_patterns("fix/feat-thing", rules) == {"bug", "feature"}
 
 
+class TestLabelsFromContentPatterns:
+    """Test cases for labels_from_content_patterns function"""
+
+    def test_matching_regex_in_title(self):
+        rules = {"finops": ["finops"]}
+        assert labels_from_content_patterns("Add FinOps report", "", rules) == {"finops"}
+
+    def test_matching_regex_in_body(self):
+        rules = {"finops": ["finops"]}
+        assert labels_from_content_patterns("Some PR", "This affects FINOPS costs", rules) == {
+            "finops"
+        }
+
+    def test_case_insensitive_matching(self):
+        rules = {"finops": ["finops"]}
+        for variant in ["finops", "FinOps", "FINOPS", "FiNoPs"]:
+            assert labels_from_content_patterns(variant, "", rules) == {"finops"}
+
+    def test_no_match(self):
+        rules = {"finops": ["finops"]}
+        assert labels_from_content_patterns("Fix typo", "Nothing relevant here", rules) == set()
+
+    def test_empty_title_body_or_rules(self):
+        assert labels_from_content_patterns("", "", {"finops": ["finops"]}) == set()
+        assert labels_from_content_patterns("finops", "", {}) == set()
+
+    def test_multiple_labels_match(self):
+        rules = {"finops": ["finops"], "security": ["security"]}
+        assert labels_from_content_patterns("FinOps and security review", "", rules) == {
+            "finops",
+            "security",
+        }
+
+    def test_invalid_regex_is_skipped(self):
+        rules = {"broken": ["(unclosed"], "finops": ["finops"]}
+        assert labels_from_content_patterns("finops update", "", rules) == {"finops"}
+
+
 class TestValidateRepoFormat:
     """Test cases for validate_repo_format function"""
 
@@ -134,6 +173,7 @@ class TestRunLabeler:
         mock_client.get_pr_files.return_value = ["main.py", "README.md"]
         mock_github_client.return_value = mock_client
         mock_parser.get_branch_rules.return_value = {}
+        mock_parser.get_content_rules.return_value = {}
 
         result = run_labeler(
             token="ghp_test",
@@ -173,6 +213,7 @@ class TestRunLabeler:
         mock_client.get_pr_files.return_value = ["main.py"]
         mock_github_client.return_value = mock_client
         mock_parser.get_branch_rules.return_value = {}
+        mock_parser.get_content_rules.return_value = {}
 
         result = run_labeler(
             token="ghp_test",
@@ -207,6 +248,7 @@ class TestRunLabeler:
         mock_client.get_pr_files.return_value = ["main.go"]
         mock_github_client.return_value = mock_client
         mock_parser.get_branch_rules.return_value = {}
+        mock_parser.get_content_rules.return_value = {}
 
         result = run_labeler(
             token="ghp_test",
@@ -229,6 +271,7 @@ class TestRunLabeler:
         mock_parser.get_branch_rules.return_value = {
             "feature": ["^feat/.*", "^feature/.*"],
         }
+        mock_parser.get_content_rules.return_value = {}
         mock_config_parser.return_value = mock_parser
 
         mock_client = MagicMock()
@@ -258,6 +301,44 @@ class TestRunLabeler:
 
     @patch("gh_labeler.cli.GitHubClient")
     @patch("gh_labeler.cli.ConfigParser")
+    def test_run_labeler_adds_label_from_content_match(
+        self, mock_config_parser, mock_github_client
+    ):
+        """Test that PR title/body content matching regex adds corresponding label"""
+        mock_parser = MagicMock()
+        mock_parser.load.return_value = {"python": ["**/*.py"]}
+        mock_parser.get_branch_rules.return_value = {}
+        mock_parser.get_content_rules.return_value = {"finops": ["finops"]}
+        mock_config_parser.return_value = mock_parser
+
+        mock_client = MagicMock()
+        mock_client.get_pr_info.return_value = {
+            "title": "Add FinOps dashboard",
+            "body": "Tracks cloud spend",
+            "author": "testuser",
+            "state": "open",
+            "head_ref": "main",
+            "files_changed": 1,
+        }
+        mock_client.get_pr_files.return_value = ["main.go"]  # no file-based match
+        mock_github_client.return_value = mock_client
+
+        result = run_labeler(
+            token="ghp_test",
+            repo="owner/repo",
+            pr_number=1,
+            config_path="labeler.yml",
+            dry_run=False,
+            verbose=False,
+        )
+
+        assert result == 0
+        mock_client.apply_labels.assert_called_once()
+        labels = mock_client.apply_labels.call_args[0][2]
+        assert labels == {"finops"}
+
+    @patch("gh_labeler.cli.GitHubClient")
+    @patch("gh_labeler.cli.ConfigParser")
     def test_run_labeler_strips_refs_heads_prefix_for_branch_labels(
         self, mock_config_parser, mock_github_client
     ):
@@ -265,6 +346,7 @@ class TestRunLabeler:
         mock_parser = MagicMock()
         mock_parser.load.return_value = {}
         mock_parser.get_branch_rules.return_value = {"bug": ["^fix/.*"]}
+        mock_parser.get_content_rules.return_value = {}
         mock_config_parser.return_value = mock_parser
 
         mock_client = MagicMock()
@@ -313,6 +395,7 @@ class TestRunLabeler:
         mock_client.get_pr_files.return_value = ["main.py"]
         mock_github_client.return_value = mock_client
         mock_parser.get_branch_rules.return_value = {}
+        mock_parser.get_content_rules.return_value = {}
 
         result = run_labeler(
             token="ghp_test",
