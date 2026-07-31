@@ -8,6 +8,7 @@ from github import Github, GithubException
 class PRInfo(TypedDict):
     number: int
     title: str
+    body: str
     state: str
     author: str
     head_ref: str
@@ -98,6 +99,7 @@ class GitHubClient:
             return {
                 "number": pr.number,
                 "title": pr.title,
+                "body": pr.body or "",
                 "state": pr.state,
                 "author": pr.user.login,
                 "head_ref": head_ref,

@@ -49,6 +49,54 @@ class TestCreateLabel:
         )
 
 
+class TestGetPRInfo:
+    """Test get_pr_info"""
+
+    @patch("gh_labeler.github_client.Github")
+    def test_returns_body_from_pr(self, mock_github):
+        """PR body is included in the returned PRInfo"""
+        mock_repo = Mock()
+        mock_pr = Mock()
+        mock_pr.number = 1
+        mock_pr.title = "Add FinOps dashboard"
+        mock_pr.body = "Tracks cloud spend"
+        mock_pr.state = "open"
+        mock_pr.user.login = "testuser"
+        mock_pr.head.ref = "main"
+        mock_pr.changed_files = 1
+        mock_pr.additions = 10
+        mock_pr.deletions = 2
+        mock_repo.get_pull.return_value = mock_pr
+        mock_github.return_value.get_repo.return_value = mock_repo
+
+        client = GitHubClient("fake_token")
+        info = client.get_pr_info("owner/repo", 1)
+
+        assert info["body"] == "Tracks cloud spend"
+
+    @patch("gh_labeler.github_client.Github")
+    def test_none_body_becomes_empty_string(self, mock_github):
+        """A PR with no description (body=None) returns an empty string, not None"""
+        mock_repo = Mock()
+        mock_pr = Mock()
+        mock_pr.number = 1
+        mock_pr.title = "No description"
+        mock_pr.body = None
+        mock_pr.state = "open"
+        mock_pr.user.login = "testuser"
+        mock_pr.head.ref = "main"
+        mock_pr.changed_files = 1
+        mock_pr.additions = 1
+        mock_pr.deletions = 0
+        mock_repo.get_pull.return_value = mock_pr
+        mock_github.return_value.get_repo.return_value = mock_repo
+
+        client = GitHubClient("fake_token")
+        info = client.get_pr_info("owner/repo", 1)
+
+        assert info["body"] == ""
+
+
 class TestApplyLabels:
     """Test apply_labels"""
 

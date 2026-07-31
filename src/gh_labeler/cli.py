@@ -31,6 +31,25 @@ def labels_from_branch_patterns(branch_name: str, branch_rules: Dict[str, List[s
     return labels
 
 
+def labels_from_content_patterns(
+    title: str, body: str, content_rules: Dict[str, List[str]]
+) -> Set[str]:
+    """Return labels whose content regex patterns match the PR title or body (case-insensitive)."""
+    if not content_rules:
+        return set()
+    text = f"{title or ''}\n{body or ''}"
+    labels = set()
+    for label, patterns in content_rules.items():
+        for pattern in patterns:
+            try:
+                if re.search(pattern, text, re.IGNORECASE):
+                    labels.add(label)
+                    break
+            except re.error:
+                continue  # skip invalid regex
+    return labels
+
+
 def create_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="gh-labeler",
@@ -198,8 +217,22 @@ def run_labeler(
                     )
                 labels_to_apply = labels_to_apply.union(branch_labels)
 
+        # Add labels from PR title/body content (regex patterns per label, case-insensitive)
+        content_rules = config_parser.get_content_rules()
+        if content_rules:
+            content_labels = labels_from_content_patterns(
+                pr_info.get("title", ""), pr_info.get("body", ""), content_rules
+            )
+            if content_labels:
+                if verbose:
+                    print(
+                        f"\nLabels from PR title/body content: "
+                        f"{', '.join(sorted(content_labels))}"
+                    )
+                labels_to_apply = labels_to_apply.union(content_labels)
+
         if not labels_to_apply:
-            print("\nNo labels match the changed files or branch name.")
+            print("\nNo labels match the changed files, branch name, or PR content.")
             return 0
 
         print(f"\nLabels to apply: {', '.join(sorted(labels_to_apply))}")

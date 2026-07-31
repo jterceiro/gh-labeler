@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Support for labeling based on PR title/body content: `content: [regex, ...]` rules, matched case-insensitively (e.g. `finops`, `FinOps`, `FINOPS`)
+
 ## [1.0.0] - (initial release)
 
 ### Added

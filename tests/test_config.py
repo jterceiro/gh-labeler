@@ -450,3 +450,76 @@ class TestBranchRulesConfig:
             assert parser.get_branch_rules() == {}
         finally:
             Path(config_path).unlink()
+
+
+class TestContentRulesConfig:
+    """Test content: [regex, ...] config option"""
+
+    def test_load_config_with_content_rules(self):
+        """Config with content: [...] sets get_content_rules"""
+        config = {
+            "finops": [{"content": ["finops"]}],
+            "security": [{"content": ["security", "CVE-\\d+"]}],
+        }
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".yml", delete=False) as f:
+            yaml.dump(config, f)
+            config_path = f.name
+        try:
+            parser = ConfigParser(config_path)
+            parser.load()
+            assert parser.get_content_rules() == {
+                "finops": ["finops"],
+                "security": ["security", "CVE-\\d+"],
+            }
+            assert parser.get_rules()["finops"] == []
+            assert parser.get_rules()["security"] == []
+        finally:
+            Path(config_path).unlink()
+
+    def test_config_mixed_file_and_content_patterns(self):
+        """Label can have both file patterns and content patterns"""
+        config = {
+            "security": [
+                "src/auth/**/*",
+                {"content": ["security"]},
+            ],
+        }
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".yml", delete=False) as f:
+            yaml.dump(config, f)
+            config_path = f.name
+        try:
+            parser = ConfigParser(config_path)
+            parser.load()
+            assert parser.get_rules()["security"] == ["src/auth/**/*"]
+            assert parser.get_content_rules()["security"] == ["security"]
+        finally:
+            Path(config_path).unlink()
+
+    def test_config_content_rules_dict_form(self):
+        """content: [...] also works in dict (non-list) label form"""
+        config = {
+            "finops": {"content": ["finops"], "any": ["billing/**/*"]},
+        }
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".yml", delete=False) as f:
+            yaml.dump(config, f)
+            config_path = f.name
+        try:
+            parser = ConfigParser(config_path)
+            parser.load()
+            assert parser.get_content_rules()["finops"] == ["finops"]
+            assert parser.get_rules()["finops"] == ["billing/**/*"]
+        finally:
+            Path(config_path).unlink()
+
+    def test_config_without_content_rules(self):
+        """Config without content rules has empty get_content_rules"""
+        config = {"python": ["**/*.py"]}
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".yml", delete=False) as f:
+            yaml.dump(config, f)
+            config_path = f.name
+        try:
+            parser = ConfigParser(config_path)
+            parser.load()
+            assert parser.get_content_rules() == {}
+        finally:
+            Path(config_path).unlink()

@@ -26,6 +26,26 @@ documentation:
 
 Patterns use Python’s `re` (regex); invalid patterns are skipped. These labels are added in addition to any labels from file patterns.
 
+## Labels from PR title/body (content)
+
+You can add labels when the PR title or body matches a regex, matched **case-insensitively**. Each label can have a `content` entry with a list of regex patterns; if any pattern matches the title or body, that label is applied.
+
+```yaml
+# Only content patterns (no file patterns)
+finops:
+  - content: ['finops']
+
+# Mix file patterns and content patterns for the same label
+security:
+  - 'src/auth/**/*'
+  - content: ['\bsecurity\b', 'CVE-\d+']
+```
+
+- Title or body containing `FinOps`, `finops`, or `FINOPS` → label `finops`
+- Title or body containing `Security` or `CVE-1234` → label `security`
+
+Patterns use Python's `re` (regex) and are matched against `"{title}\n{body}"`; invalid patterns are skipped. These labels are added in addition to any labels from file patterns and branch name.
+
 ## Basic format (file patterns)
 
 ```yaml

@@ -37,6 +37,7 @@ class ConfigParser:
         self.config_path = config_path
         self.rules: Dict[str, List[str]] = {}
         self.branch_rules: Dict[str, List[str]] = {}
+        self.content_rules: Dict[str, List[str]] = {}
 
     def load(self) -> Dict[str, List[str]]:
         """Load labeler.yml; returns label -> list of glob patterns. Raises FileNotFoundError or ValueError on invalid YAML."""
@@ -47,7 +48,7 @@ class ConfigParser:
             if not config:
                 raise ValueError("Configuration file is empty")
 
-            self.rules, self.branch_rules = self._parse_config(config)
+            self.rules, self.branch_rules, self.content_rules = self._parse_config(config)
 
             for label in self.rules.keys():
                 validate_label_name(label)
@@ -55,6 +56,10 @@ class ConfigParser:
                 if label not in self.rules:
                     validate_label_name(label)
                     self.rules[label] = []  # label only has branch rules
+            for label in self.content_rules.keys():
+                if label not in self.rules:
+                    validate_label_name(label)
+                    self.rules[label] = []  # label only has content rules
 
             return self.rules
 
@@ -63,9 +68,12 @@ class ConfigParser:
         except yaml.YAMLError as e:
             raise ValueError(f"Error parsing YAML configuration: {e}") from e
 
-    def _parse_config(self, config: dict) -> Tuple[Dict[str, List[str]], Dict[str, List[str]]]:
+    def _parse_config(
+        self, config: dict
+    ) -> Tuple[Dict[str, List[str]], Dict[str, List[str]], Dict[str, List[str]]]:
         rules: Dict[str, List[str]] = {}
         branch_rules: Dict[str, List[str]] = {}
+        content_rules: Dict[str, List[str]] = {}
 
         for label, patterns in config.items():
             if isinstance(patterns, str):
@@ -73,6 +81,7 @@ class ConfigParser:
             elif isinstance(patterns, list):
                 normalized_patterns = []
                 branch_patterns: List[str] = []
+                content_patterns: List[str] = []
                 for pattern in patterns:
                     if isinstance(pattern, str):
                         normalized_patterns.append(pattern)
@@ -85,6 +94,14 @@ class ConfigParser:
                                 )
                             else:
                                 branch_patterns.append(str(raw).strip())
+                        if "content" in pattern:
+                            raw = pattern["content"]
+                            if isinstance(raw, list):
+                                content_patterns.extend(
+                                    str(r).strip() for r in raw if str(r).strip()
+                                )
+                            else:
+                                content_patterns.append(str(raw).strip())
                         if "any" in pattern:
                             normalized_patterns.extend(
                                 pattern["any"]
@@ -100,6 +117,8 @@ class ConfigParser:
                 rules[label] = normalized_patterns
                 if branch_patterns:
                     branch_rules[label] = branch_patterns
+                if content_patterns:
+                    content_rules[label] = content_patterns
             elif isinstance(patterns, dict):
                 normalized_patterns = []
                 if "any" in patterns:
@@ -114,10 +133,13 @@ class ConfigParser:
                 if "branch" in patterns:
                     raw = patterns["branch"]
                     branch_rules[label] = list(raw) if isinstance(raw, list) else [str(raw)]
+                if "content" in patterns:
+                    raw = patterns["content"]
+                    content_rules[label] = list(raw) if isinstance(raw, list) else [str(raw)]
             else:
                 rules[label] = []
 
-        return rules, branch_rules
+        return rules, branch_rules, content_rules
 
     def get_rules(self) -> Dict[str, List[str]]:
         return self.rules
@@ -125,3 +147,7 @@ class ConfigParser:
     def get_branch_rules(self) -> Dict[str, List[str]]:
         """Label -> list of regex patterns for branch name matching."""
         return self.branch_rules
+
+    def get_content_rules(self) -> Dict[str, List[str]]:
+        """Label -> list of regex patterns for PR title/body matching (case-insensitive)."""
+        return self.content_rules
